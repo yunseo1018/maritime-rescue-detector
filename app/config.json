@@ -1,11 +1,12 @@
 {
-  "weights": "runs/baseline_yolo26s/weights/best.pt",
-  "model_name": "기준 모델 (YOLO26s, 입력 640)",
-  "imgsz": 640,
+  "weights": "runs/exp1_1280/weights/best.pt",
+  "model_name": "최종 모델 (YOLO26s, 입력 1280)",
+  "imgsz": 1280,
   "tiled": false,
   "device": "auto",
-  "default_conf": 0.062,
+  "default_conf": 0.0355,
   "min_conf": 0.005,
+  "max_conf": 0.5,
   "max_upload_mb": 20,
   "max_pixels": 50000000
 }

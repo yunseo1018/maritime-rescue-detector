@@ -92,6 +92,13 @@ def example_files():
     return sorted(EXAMPLES.glob("*.jpg"))
 
 
+def example_notes():
+    """예시마다 정답 수와 놓친 수 (prepare_examples.py 가 만든다). 파일 이름은 보내지 않는다."""
+    path = EXAMPLES / "examples.json"
+    notes = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    return [{k: v for k, v in n.items() if k != "file"} for n in notes]
+
+
 @app.get("/")
 def index():
     return FileResponse(APP / "index.html")
@@ -100,7 +107,8 @@ def index():
 @app.get("/api/config")
 def get_config():
     return dict(model_name=config["model_name"], default_conf=config["default_conf"], min_conf=config["min_conf"],
-                max_upload_mb=config["max_upload_mb"], examples=len(example_files()))
+                max_conf=config["max_conf"], max_upload_mb=config["max_upload_mb"], examples=len(example_files()),
+                notes=example_notes())
 
 
 @app.get("/api/examples/{number}")

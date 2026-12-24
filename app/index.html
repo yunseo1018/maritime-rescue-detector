@@ -14,6 +14,8 @@
   button, label.file { background: #1d6fa5; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-size: 14px; }
   input[type=file] { display: none; }
   input[type=range] { width: 280px; }
+  button.has-error { background: #8a5a12; }
+  #note { color: #f0c66b; font-size: 14px; margin-bottom: 8px; min-height: 18px; }
   #summary { font-size: 24px; font-weight: 700; margin: 8px 0; min-height: 32px; }
   #detail { color: #9fb3c2; font-size: 14px; margin-bottom: 8px; min-height: 18px; }
   canvas { width: 100%; height: auto; border-radius: 8px; background: #152633; display: none; }
@@ -27,14 +29,17 @@
   <div class="row">
     <label class="file">사진 올리기<input type="file" id="file" accept="image/jpeg,image/png"></label>
     <span>예시:</span><span id="examples"></span>
+    <span class="sub" style="margin:0">⚠ = 놓치거나 잘못 표시한 사진</span>
   </div>
   <div class="row">
     <label for="conf">확신 기준 <b id="confValue"></b></label>
-    <input type="range" id="conf" min="0" max="1000" step="1">
-    <span class="sub" style="margin:0">낮출수록 덜 놓치고, 잘못 표시가 늘어납니다.</span>
+    <span>많이 찾기</span>
+    <input type="range" id="conf" min="0" max="1000" step="any">
+    <span>확실한 것만</span>
   </div>
   <div id="summary">사진을 고르세요.</div>
   <div id="detail"></div>
+  <div id="note"></div>
   <canvas id="view"></canvas>
 </main>
 <script>
@@ -44,12 +49,12 @@ const COLORS = {swimmer: "#ff3b3b", boat: "#35d0ff", jetski: "#ffd23f", life_sav
 let cfg, result = null, picture = null, request = 0;
 
 // 슬라이더는 로그 눈금: 낮은 확신 구간을 세밀하게 고를 수 있게
-const toConf = v => cfg.min_conf * Math.pow(0.95 / cfg.min_conf, v / 1000);
-const toSlider = c => Math.round(1000 * Math.log(c / cfg.min_conf) / Math.log(0.95 / cfg.min_conf));
+const toConf = v => cfg.min_conf * Math.pow(cfg.max_conf / cfg.min_conf, v / 1000);
+const toSlider = c => 1000 * Math.log(c / cfg.min_conf) / Math.log(cfg.max_conf / cfg.min_conf);
 
 function draw() {
   const threshold = toConf(+$("conf").value);
-  $("confValue").textContent = threshold.toFixed(3);
+  $("confValue").textContent = threshold.toFixed(threshold < 0.1 ? 4 : 3);
   if (!result) return;
   const canvas = $("view"), ctx = canvas.getContext("2d");
   canvas.width = result.width; canvas.height = result.height; canvas.style.display = "block";
@@ -70,8 +75,16 @@ function draw() {
   $("detail").textContent = (others.length ? "그 밖에: " + others.join(", ") + " · " : "") + `분석 시간 ${result.ms}ms`;
 }
 
+function showNote(n) {
+  const e = cfg.notes[n];
+  $("note").textContent = e ? `예시 ${n + 1}의 정답(데이터셋 라벨): 수영자 ${e.swimmer.gt}명, 보트 ${e.boat.gt}척 · `
+    + `기본 기준 ${cfg.default_conf}에서 수영자 놓침 ${e.swimmer.missed}, 잘못 표시 ${e.swimmer.wrong} · `
+    + `보트 놓침 ${e.boat.missed}, 잘못 표시 ${e.boat.wrong} (네모가 절반 이상 겹쳐야 맞힘)` : "";
+}
+
 async function analyze(blob) {
   const mine = ++request;
+  $("note").textContent = "";
   result = null; $("view").style.display = "none"; $("detail").textContent = "";
   if (blob.size > cfg.max_upload_mb * 1048576) { $("summary").textContent = `파일은 ${cfg.max_upload_mb}MB까지 올릴 수 있습니다.`; return; }
   $("summary").textContent = "분석 중…";
@@ -87,7 +100,10 @@ async function analyze(blob) {
   }
 }
 
-async function example(n) { analyze(await (await fetch(`/api/examples/${n}`)).blob()); }
+async function example(n) {
+  await analyze(await (await fetch(`/api/examples/${n}`)).blob());
+  showNote(n);
+}
 
 (async () => {
   cfg = await (await fetch("/api/config")).json();
@@ -96,7 +112,10 @@ async function example(n) { analyze(await (await fetch(`/api/examples/${n}`)).bl
   $("conf").value = toSlider(+query.get("conf") || cfg.default_conf);
   for (let i = 0; i < cfg.examples; i++) {
     const b = document.createElement("button");
-    b.textContent = i + 1; b.onclick = () => example(i);
+    const e = cfg.notes[i];
+    const wrong = e && (e.swimmer.missed + e.swimmer.wrong + e.boat.missed + e.boat.wrong) > 0;
+    b.textContent = wrong ? `${i + 1} ⚠` : i + 1; b.onclick = () => example(i);
+    if (wrong) b.className = "has-error";
     $("examples").append(b, " ");
   }
   $("conf").oninput = draw;          // 다시 추론하지 않고 받은 예측을 걸러서 그린다

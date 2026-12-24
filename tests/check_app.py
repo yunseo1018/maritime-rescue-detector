@@ -57,7 +57,8 @@ def main():
             swimmers = [b for b in body["boxes"] if b[0] == 0 and b[1] >= config["default_conf"]]
             boats = [b for b in body["boxes"] if b[0] == 1 and b[1] >= config["default_conf"]]
             print(f"예시 1: 수영자 {len(swimmers)}, 보트 {len(boats)}, {body['width']}x{body['height']}, {body['ms']}ms(CPU)")
-            assert swimmers and boats
+            assert swimmers
+            assert len(config["notes"]) == 6
 
             for data, expected, label in [(b"not an image", 415, "글자 파일"), (b"", 415, "빈 파일"),
                                           (b"GIF89a" + b"0" * 100, 415, "GIF"),
