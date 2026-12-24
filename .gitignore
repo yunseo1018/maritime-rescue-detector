@@ -1,0 +1,27 @@
+﻿# 가상환경
+.venv/
+venv/
+
+# 데이터 (레포에 올리지 않는다)
+data/
+datasets/
+# 데이터셋 이미지에 박스를 그린 확인용 그림
+data_check/
+
+# 가중치
+*.pt
+*.pth
+*.onnx
+*.engine
+weights/
+
+# 학습 결과
+runs/
+wandb/
+
+# 기타
+__pycache__/
+*.pyc
+*.cache
+.ipynb_checkpoints/
+.env

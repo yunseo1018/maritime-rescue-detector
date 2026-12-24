@@ -1,0 +1,43 @@
+# seadrone
+
+드론 영상에서 바다 위 조난자(수영자·구명장비·보트 등)를 찾는 객체 탐지 모델.
+
+현재 단계: 환경 세팅과 데이터 구조 분석 (학습 전).
+
+## 데이터
+
+- **SeaDronesSee Object Detection v2** (University of Tübingen)
+- 공식: <https://seadronessee.cs.uni-tuebingen.de/> · <https://github.com/Ben93kie/SeaDronesSee>
+- 받은 곳: Hugging Face 재배포본 [`dronefreak/SeaDronesSee`](https://huggingface.co/datasets/dronefreak/SeaDronesSee), 커밋 `234db521d5be5f2509f55bf67a1200885f4cb103`
+- 라이선스: 데이터셋 **CC0 1.0** (공식 GitHub README 기준. 공식 저장소의 코드는 MIT)
+- 데이터는 이 레포에 포함하지 않는다.
+
+## 인용
+
+L. A. Varga, B. Kiefer, M. Messmer, A. Zell, "SeaDronesSee: A Maritime Benchmark for Detecting Humans in Open Water," WACV 2022, pp. 2260-2270.
+
+```bibtex
+@inproceedings{varga2022seadronessee,
+  title     = {SeaDronesSee: A Maritime Benchmark for Detecting Humans in Open Water},
+  author    = {Varga, Leon Amadeus and Kiefer, Benjamin and Messmer, Martin and Zell, Andreas},
+  booktitle = {Proceedings of the IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)},
+  pages     = {2260--2270},
+  year      = {2022}
+}
+```
+
+## 실행 (Windows PowerShell)
+
+```powershell
+py -3.12 -m venv .venv
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+.\.venv\Scripts\python.exe scripts\check_env.py       # GPU 확인
+.\.venv\Scripts\python.exe scripts\download_data.py   # 약 7.4GB
+.\.venv\Scripts\python.exe scripts\verify_data.py     # 검증
+.\.venv\Scripts\python.exe scripts\analyze_data.py    # 분석 → docs/reports/2026-12-24_data_analysis.md, data_check/
+.\.venv\Scripts\python.exe scripts\assign_split.py data\SeaDronesSee\data\images docs\reports\2026-12-24_split_assignment_tables.md run  # 분할 배정 제안
+```
+
+## 문서
+
+- [설명노트](docs/설명노트.md) · [설계 결정](docs/DECISIONS.md) · [보고서](docs/reports/)
