@@ -1,0 +1,13 @@
+# SeaDronesSee OD v2, "요일 묶음" 분할 (docs/DECISIONS.md)
+# path 를 생략하면 이 파일이 있는 폴더가 기준이 된다.
+train: splits/train.txt
+val: splits/dev.txt   # 학습 중 검증과 튜닝에는 dev 를 쓴다
+test: splits/test.txt # 최종 평가 때만 쓴다 (split="test"). 튜닝에 쓰지 않는다
+
+# 평가 주의: mAP 는 life_saving_appliances(3)를 뺀 4개 클래스로 계산한다 (test 에 4개뿐).
+names:
+  0: swimmer
+  1: boat
+  2: jetski
+  3: life_saving_appliances
+  4: buoy

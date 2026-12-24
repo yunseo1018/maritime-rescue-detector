@@ -35,8 +35,15 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 .\.venv\Scripts\python.exe scripts\download_data.py   # 약 7.4GB
 .\.venv\Scripts\python.exe scripts\verify_data.py     # 검증
 .\.venv\Scripts\python.exe scripts\analyze_data.py    # 분석 → docs/reports/2026-12-24_data_analysis.md, data_check/
-.\.venv\Scripts\python.exe scripts\assign_split.py data\SeaDronesSee\data\images docs\reports\2026-12-24_split_assignment_tables.md run  # 분할 배정 제안
+.\.venv\Scripts\python.exe scripts\make_splits.py        # 확정 분할 → splits/
+.\.venv\Scripts\python.exe scripts\check_splits.py       # 누수 검사 (PASS 여야 한다)
+.\.venv\Scripts\python.exe scripts\audit_labels.py       # swimmer 라벨 의심 후보
+.\.venv\Scripts\python.exe scripts\audit_black.py        # 검은 영역 점검
 ```
+
+## 분할
+
+영상 단위 "요일 묶음" 분할: train 6,275 / dev 1,756 / test 2,446. 설정 파일은 `seadrone.yaml`. test는 최종 평가에만 쓴다.
 
 ## 문서
 

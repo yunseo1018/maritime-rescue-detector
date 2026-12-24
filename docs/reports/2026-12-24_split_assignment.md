@@ -1,5 +1,7 @@
 # B안 배정표 제안 (실행 전, 확인 대기) · 2026-12-24
 
+> 갱신: 이 제안안은 채택하지 않았다. 확정 분할은 "요일 묶음"이다 ([2026-12-24_split_and_audit.md](2026-12-24_split_and_audit.md)).
+
 영상별 표와 합계 전체는 [2026-12-24_split_assignment_tables.md](2026-12-24_split_assignment_tables.md)에 있다 (`scripts/assign_split.py`가 생성).
 수치는 재배포본의 `metadata.jsonl` 기준이며, 라벨 파일과의 일치 검증은 다운로드가 끝난 뒤에 한다.
 

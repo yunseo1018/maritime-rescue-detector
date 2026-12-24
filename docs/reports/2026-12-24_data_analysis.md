@@ -198,13 +198,13 @@ source가 비어 있는 이미지: 0장
 
 같은 영상 안에서 이웃한 이미지(train+val 합침)의 프레임 간격 중앙값: 15
 
-## 샘플 6장 (제안 배정의 train 영상에서만)
+## 샘플 6장 (확정 분할의 train 영상에서만)
 
 | 파일 | 고도(m) | 해상도 | 박스 | √면적(px) | 클래스 |
 |---|---|---|---|---|---|
 | 1_alt10m_4292.jpg | 10.0 | 3840x2160 | 10 | 30~190 | boat, swimmer |
-| 2_alt19m_4642.jpg | 19.3 | 3840x2160 | 9 | 17~192 | boat, buoy, jetski, swimmer |
+| 2_alt25m_9203.jpg | 24.8 | 3840x2160 | 9 | 27~347 | boat, jetski, life_saving_appliances, swimmer |
 | 3_alt38m_9562.jpg | 37.5 | 3840x2160 | 16 | 16~128 | boat, buoy, life_saving_appliances, swimmer |
 | 4_alt140m_596.jpg | 140.2 | 1231x933 | 13 | 11~64 | boat, buoy, jetski, life_saving_appliances, swimmer |
-| 5_alt52m_7430.jpg | 52.3 | 3840x2160 | 16 | 13~99 | boat, buoy, jetski, swimmer |
+| 5_alt74m_8585.jpg | 74.2 | 3840x2160 | 13 | 19~215 | boat, buoy, life_saving_appliances, swimmer |
 | 6_noalt_2884.jpg | - | 5456x3632 | 14 | 17~168 | boat, buoy, jetski, life_saving_appliances, swimmer |

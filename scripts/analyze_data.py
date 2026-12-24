@@ -2,7 +2,6 @@
 import bisect
 import collections
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -13,8 +12,6 @@ from download_common import CLASSES, DATA_ROOT, PROJECT, SPLITS
 
 OUT_MD = PROJECT / "docs" / "reports" / "2026-12-24_data_analysis.md"
 OUT_IMG = PROJECT / "data_check"
-# 제안한 배정에서 dev/test가 될 영상은 눈으로 보는 샘플에서 뺀다
-HOLDOUT = re.compile(r"NorthSea_Thu|NorthSea_Sat_DJI_01(26|29|31)|^DJI_00(1[01]|5[579]|6[23459])")
 ALT_BINS = [(0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 75), (75, 150), (150, 1000)]
 out = []
 
@@ -196,24 +193,16 @@ def videos(rows):
 
 def samples(rows):
     OUT_IMG.mkdir(exist_ok=True)
-    train = [r for r in rows if r["split"] == "train" and r["boxes"] and not HOLDOUT.search(r["source"])]
-    wanted = [("low", lambda r: r["altitude_m"] is not None and 5 <= r["altitude_m"] < 12),
-              ("alt20", lambda r: r["altitude_m"] is not None and 15 <= r["altitude_m"] < 25),
-              ("alt40", lambda r: r["altitude_m"] is not None and 35 <= r["altitude_m"] < 50),
-              ("alt80", lambda r: r["altitude_m"] is not None and 75 <= r["altitude_m"] < 150),
-              ("alt60", lambda r: r["altitude_m"] is not None and 50 <= r["altitude_m"] < 75),
-              ("noalt", lambda r: r["altitude_m"] is None and r["source"] == "rgb")]
+    # 고도와 물체 크기가 다양하게 고른 6장을 고정한다. 모두 확정 분할의 train 이다.
+    picked = ["4292.jpg", "9203.jpg", "9562.jpg", "596.jpg", "8585.jpg", "2884.jpg"]
+    by_name = {r["file_name"]: r for r in rows if r["split"] == "train"}
+    held = set((PROJECT / "splits" / "test.txt").read_text(encoding="utf-8").split()
+               + (PROJECT / "splits" / "dev.txt").read_text(encoding="utf-8").split())
     colors = ["#ff3030", "#ffd400", "#00ff66", "#ff00ff", "#00e5ff"]
-    body, used = [], set()
-    for n, (tag, cond) in enumerate(wanted, 1):
-        cand = [r for r in train if cond(r) and r["video"] not in used]
-        if not cand:
-            continue
-        # 클래스와 크기 구간이 가장 다양한 사진. 같으면 파일명 순서로 고정한다.
-        r = max(cand, key=lambda r: (len({b[0] for b in r["boxes"]}),
-                                     len({size_bin((b[3] * b[4]) ** 0.5) for b in r["boxes"]}),
-                                     len(r["boxes"]), r["file_name"]))
-        used.add(r["video"])
+    body = []
+    for n, name_id in enumerate(picked, 1):
+        r = by_name[name_id]
+        assert "./../" + r["path"].relative_to(PROJECT).as_posix() not in held, name_id
         with Image.open(r["path"]) as src:
             im = src.convert("RGB")
         d = ImageDraw.Draw(im)
@@ -230,7 +219,7 @@ def samples(rows):
         body.append([name, "-" if r["altitude_m"] is None else r["altitude_m"],
                      f"{r['W']}x{r['H']}", len(r["boxes"]), f"{min(s):.0f}~{max(s):.0f}",
                      ", ".join(sorted({CLASSES[b[0]] for b in r["boxes"]}))])
-    table("샘플 6장 (제안 배정의 train 영상에서만)", ["파일", "고도(m)", "해상도", "박스", "√면적(px)", "클래스"], body)
+    table("샘플 6장 (확정 분할의 train 영상에서만)", ["파일", "고도(m)", "해상도", "박스", "√면적(px)", "클래스"], body)
 
 
 def main():
