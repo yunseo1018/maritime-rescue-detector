@@ -62,6 +62,13 @@ class TestEvaluate(unittest.TestCase):
     def test_result_is_json(self):
         json.dumps(ev.compute(*example()))
 
+    def test_video_recall_and_loose_iou(self):
+        r = ev.compute(*example(), videos=["a", "b"])
+        v = r["points"]["p50"]["video_recall"]
+        self.assertEqual([(x["found"], x["gt"]) for x in v.values()], [(2, 2), (1, 2)])
+        # IoU 0.3 이면 마지막 상자(IoU 0.4)가 남은 정답과 맞아 재현율 1.0
+        self.assertAlmostEqual(r["diag_iou30"]["p50"]["recall"], 1.0)
+
     def test_ap50(self):
         # 재현율 0~0.25 (26점)은 정밀도 1, 0.26~0.75 (50점)은 0.75, 나머지 0
         r = ev.compute(*example())

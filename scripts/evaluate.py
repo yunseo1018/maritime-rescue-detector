@@ -10,13 +10,17 @@
          (test 는 dev 에서 정한 확신 기준을 고정해 쓰고, 라벨 수정 전후 점수를 둘 다 낸다)
 """
 import argparse
+import collections
 import json
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
 
+os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 CLASSES = ["swimmer", "boat", "jetski", "life_saving_appliances", "buoy"]
 MAP_CLASSES = [0, 1, 2, 4]  # 구명장비(3) 제외
 TARGETS = (0.5, 0.7)
@@ -114,7 +118,7 @@ def size_recall(gts, records, thr, sizes):
     return {n: dict(gt=t, found=h, recall=h / t if t else None) for n, t, h in zip(SIZE_NAMES, total, hit)}
 
 
-def compute(gts, preds, sizes, fixed_thresholds=None):
+def compute(gts, preds, sizes, fixed_thresholds=None, videos=None):
     """지표 전체. fixed_thresholds={"p50": x, "p70": y} 면 그 값을 그대로 쓴다 (test 용)."""
     n_img = len(gts)
     matched = {c: match(gts, preds, c) for c in range(len(CLASSES))}
@@ -132,8 +136,25 @@ def compute(gts, preds, sizes, fixed_thresholds=None):
         point["fp_per_image"] = point["fp"] / n_img
         point["fp_per_image_4cls"] = sum(at_threshold(*matched[c], thr)["fp"] for c in MAP_CLASSES) / n_img
         point["size_recall"] = size_recall(gts, records, thr, sizes)
+        if videos:
+            point["video_recall"] = video_recall(gts, records, thr, videos)
         out["points"][key] = point
+    # 진단용(평가 기준 아님): 겹침 기준을 0.3 으로 낮춰 같은 규칙으로 다시 구한 값
+    loose, n_loose = match(gts, preds, 0, 0.3)
+    out["diag_iou30"] = {}
+    for target in TARGETS:
+        thr = operating_point(loose, n_loose, target)
+        out["diag_iou30"][f"p{int(target * 100)}"] = None if thr is None else at_threshold(loose, n_loose, thr)
     return out
+
+
+def video_recall(gts, records, thr, videos):
+    """videos: 이미지별 영상 이름."""
+    found = collections.Counter(videos[r[2]] for r in records if r[1] and r[0] >= thr)
+    total = collections.Counter()
+    for img, g in enumerate(gts):
+        total[videos[img]] += int((g[:, 0] == 0).sum())
+    return {v: dict(gt=t, found=found[v], recall=found[v] / t) for v, t in sorted(total.items()) if t}
 
 
 # ---- 아래는 파일 읽기와 추론 ----
@@ -161,11 +182,32 @@ def read_split(split, data_root, label_root):
     return images, gts, sizes
 
 
-def predict(weights, images, imgsz=640, batch=16):
+def video_names(images):
+    names = {}
+    for f in (ROOT / "data" / "SeaDronesSee" / "data" / "images").rglob("metadata.jsonl"):
+        for line in f.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            names[r["file_name"]] = r["source"].rsplit(".", 1)[0]
+    return [names[p.name] for p in images]
+
+
+def predict(weights, images, imgsz=640, batch=16, tiled=False):
     from ultralytics import YOLO
 
     model = YOLO(weights)
     preds = []
+    if tiled:
+        import cv2
+
+        import tiling
+
+        fn = tiling.ultralytics_predict_fn(model, imgsz, MIN_CONF)
+        for n, p in enumerate(images):
+            image = cv2.imdecode(np.fromfile(p, np.uint8), cv2.IMREAD_COLOR)
+            preds.append(tiling.predict_tiled(image, fn))
+            if n % 200 == 0:
+                print(f"tiled {n}/{len(images)}", flush=True)
+        return preds
     for i in range(0, len(images), batch):
         for r in model.predict([str(p) for p in images[i:i + batch]], imgsz=imgsz, conf=MIN_CONF,
                                max_det=300, batch=batch, device=0, verbose=False):
@@ -182,6 +224,10 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--final-test", action="store_true")
     ap.add_argument("--thresholds-from")
+    ap.add_argument("--imgsz", type=int, default=640)
+    ap.add_argument("--tiled", action="store_true")
+    ap.add_argument("--limit", type=int, help="시험 실행용: 앞의 N장만 (dev 전용)")
+    ap.add_argument("--save-preds", help="예측을 npz 로 저장")
     args = ap.parse_args()
 
     fixed = None
@@ -190,20 +236,29 @@ def main():
             raise SystemExit("test 는 최종 평가 1회에만 쓴다: --final-test 와 --thresholds-from 이 필요하다")
         dev = json.loads(Path(args.thresholds_from).read_text(encoding="utf-8"))
         fixed = {k: v["threshold"] for k, v in dev["points"].items()}
+        same = (dev["config"]["imgsz"], dev["config"]["tiled"]) == (args.imgsz, args.tiled)
+        if not same:
+            raise SystemExit("dev 에서 기준값을 정한 때와 추론 설정(imgsz, tiled)이 다르다")
 
     data = Path(args.data)
     images, gts, sizes = read_split(args.split, data, data)
-    preds = predict(args.weights, images)
-    result = compute(gts, preds, sizes, fixed)
+    if args.limit:
+        assert args.split == "dev"
+        images, gts, sizes = images[:args.limit], gts[:args.limit], sizes[:args.limit]
+    preds = predict(args.weights, images, args.imgsz, 8 if args.imgsz >= 1280 else 16, args.tiled)
+    videos = video_names(images)
+    if args.save_preds:
+        Path(args.save_preds).parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(args.save_preds, **{p.name: pr for p, pr in zip(images, preds)})
+    result = compute(gts, preds, sizes, fixed, videos)
     if args.split == "test":  # 라벨 수정 전(원본 라벨) 점수도 함께 낸다
         _, gts0, sizes0 = read_split(args.split, data, ROOT / "data" / "SeaDronesSee" / "data")
-        result = dict(fixed_labels=result, original_labels=compute(gts0, preds, sizes0, fixed))
+        result = dict(fixed_labels=result, original_labels=compute(gts0, preds, sizes0, fixed, videos))
+    result["config"] = dict(weights=str(args.weights), imgsz=args.imgsz, tiled=args.tiled, split=args.split)
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(text, encoding="utf-8")
-    import sys
-
     sys.stdout.reconfigure(encoding="utf-8")
     print(text)
 

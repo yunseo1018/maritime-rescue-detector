@@ -70,7 +70,7 @@ class Monitor:
         if not hasattr(trainer, "val_seconds") or not hasattr(self, "train_seconds"):
             return
         util = [s[0] for s in self.samples] or [0]
-        row = dict(epoch=trainer.epoch + 1, train_s=round(self.train_seconds, 1), val_s=round(trainer.val_seconds, 1),
+        row = dict(epoch=trainer.epoch + 1, batch=trainer.batch_size, train_s=round(self.train_seconds, 1), val_s=round(trainer.val_seconds, 1),
                    gpu_util_mean=round(sum(util) / len(util)), gpu_util_median=sorted(util)[len(util) // 2],
                    vram_peak_nvml_mib=round(max((s[1] for s in self.samples), default=0)),
                    vram_peak_torch_mib=round(torch.cuda.max_memory_reserved() / 1024**2),
@@ -110,7 +110,7 @@ def check_labels(trainer):
         expected = count_files(trainer.args.data, key)
         report[key] = dict(images=len(files), loaded=dict(sorted(loaded.items())),
                            expected=dict(sorted(expected.items())), example_label_file=files[0])
-        if loaded != expected:
+        if loaded != expected and not (key == "train" and trainer.args.fraction < 1):
             raise SystemExit(f"STOP: {key} 라벨 수가 수정본과 다르다: {loaded} != {expected}")
     Path(trainer.save_dir, "label_check.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print("LABEL CHECK OK", {k: v["loaded"] for k, v in report.items()})
@@ -125,6 +125,9 @@ def main():
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--close-mosaic", type=int, default=10)
     ap.add_argument("--resume")
+    ap.add_argument("--imgsz", type=int, default=640)
+    ap.add_argument("--fraction", type=float, default=1.0, help="시험 실행용: train 의 일부만")
+    ap.add_argument("--project", default=str(ROOT / "runs"))
     ap.add_argument("--stop-after", type=int, help="이어서 학습 시험용: N 에폭 저장 후 중단")
     args = ap.parse_args()
 
@@ -148,9 +151,9 @@ def main():
     if args.resume:
         model.train(resume=True, trainer=SwimmerTrainer)
     else:
-        model.train(trainer=SwimmerTrainer, data=str(Path(args.data).resolve()), imgsz=640, epochs=args.epochs,
+        model.train(trainer=SwimmerTrainer, data=str(Path(args.data).resolve()), imgsz=args.imgsz, fraction=args.fraction, epochs=args.epochs,
                     patience=10, batch=args.batch, seed=0, deterministic=True, device=0, workers=8,
-                    close_mosaic=args.close_mosaic, project=str(ROOT / "runs"), name=args.name, exist_ok=False)
+                    close_mosaic=args.close_mosaic, project=str(Path(args.project).resolve()), name=args.name, exist_ok=False)
 
 
 if __name__ == "__main__":
