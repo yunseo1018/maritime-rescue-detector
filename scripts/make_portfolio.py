@@ -6,6 +6,7 @@ test 를 다시 추론하거나 채점하지 않는다. 최종 평가 때 저장
   demo_DJI_0115.mp4  영상 하나의 사진을 순서대로 이어 붙인 시연
 """
 import json
+import os
 import random
 import subprocess
 import sys
