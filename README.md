@@ -13,7 +13,7 @@
 
 ![시연 웹페이지](docs/screenshots/1_example.jpg)
 
-사진을 올리면 박스와 "수영자 N명, 보트 N척 발견"을 보여줍니다. 확신 기준 슬라이더는 다시 추론하지 않고 바로 반응합니다. 사진은 서버에 저장하지 않습니다. 다른 화면: [놓친 것이 있는 예시](docs/screenshots/2_example_with_errors.jpg) · [업로드](docs/screenshots/3_upload.jpg)
+사진을 올리면 "수영자 N명 발견"과 보트·부표 등의 수를 보여줍니다. 수영자를 누르면 그 자리로 확대하고, 한 명씩 "사람 맞음 / 아님"을 표시할 수 있습니다. 확신 기준 슬라이더는 다시 추론하지 않고 바로 반응합니다. 사진은 서버에 저장하지 않고, 인터넷 연결 없이 동작합니다. 다른 화면: [놓친 것이 있는 예시](docs/screenshots/2_example_with_errors.jpg) · [업로드](docs/screenshots/3_upload.jpg)
 
 ## 결과
 
@@ -124,6 +124,7 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 - 받은 곳: Hugging Face 재배포본 [`dronefreak/SeaDronesSee`](https://huggingface.co/datasets/dronefreak/SeaDronesSee), 커밋 `234db521d5be5f2509f55bf67a1200885f4cb103`
 - 데이터셋 라이선스: **CC0 1.0** (공식 GitHub README 기준). 원본 데이터는 레포에 없고, `docs/screenshots/`의 화면에만 사진이 보입니다.
 - 코드 라이선스: **AGPL-3.0** ([LICENSE](LICENSE)). 학습과 추론에 쓰는 ultralytics(YOLO26)가 AGPL-3.0이라 같은 조건으로 공개합니다.
+- 화면 글꼴: Pretendard에서 화면에 쓰는 글자만 추려 `app/index.html`에 넣었습니다. **SIL Open Font License 1.1** ([app/FONT_LICENSE.txt](app/FONT_LICENSE.txt)).
 
 L. A. Varga, B. Kiefer, M. Messmer, A. Zell, "SeaDronesSee: A Maritime Benchmark for Detecting Humans in Open Water," WACV 2022, pp. 2260-2270.
 
