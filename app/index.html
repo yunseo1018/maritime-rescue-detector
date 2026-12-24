@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>바다 조난자 탐지 시연</title>
+<style>
+  body { margin: 0; font-family: "Malgun Gothic", system-ui, sans-serif; background: #0e1a24; color: #e8eef3; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #9fb3c2; font-size: 14px; margin: 0 0 16px; }
+  .notice { background: #4a3a10; border: 1px solid #b8901f; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  button, label.file { background: #1d6fa5; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-size: 14px; }
+  input[type=file] { display: none; }
+  input[type=range] { width: 280px; }
+  #summary { font-size: 24px; font-weight: 700; margin: 8px 0; min-height: 32px; }
+  #detail { color: #9fb3c2; font-size: 14px; margin-bottom: 8px; min-height: 18px; }
+  canvas { width: 100%; height: auto; border-radius: 8px; background: #152633; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>바다 조난자 탐지 시연</h1>
+  <p class="sub" id="model"></p>
+  <div class="notice">⚠ 최종 판단은 사람이 합니다. 이 도구는 놓치거나 잘못 표시할 수 있습니다. "0명"은 아무도 없다는 뜻이 아닙니다.</div>
+  <div class="row">
+    <label class="file">사진 올리기<input type="file" id="file" accept="image/jpeg,image/png"></label>
+    <span>예시:</span><span id="examples"></span>
+  </div>
+  <div class="row">
+    <label for="conf">확신 기준 <b id="confValue"></b></label>
+    <input type="range" id="conf" min="0" max="1000" step="1">
+    <span class="sub" style="margin:0">낮출수록 덜 놓치고, 잘못 표시가 늘어납니다.</span>
+  </div>
+  <div id="summary">사진을 고르세요.</div>
+  <div id="detail"></div>
+  <canvas id="view"></canvas>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = {swimmer: "수영자", boat: "보트", jetski: "제트스키", life_saving_appliances: "구명장비", buoy: "부표"};
+const COLORS = {swimmer: "#ff3b3b", boat: "#35d0ff", jetski: "#ffd23f", life_saving_appliances: "#7dff6a", buoy: "#d68bff"};
+let cfg, result = null, picture = null, request = 0;
+
+// 슬라이더는 로그 눈금: 낮은 확신 구간을 세밀하게 고를 수 있게
+const toConf = v => cfg.min_conf * Math.pow(0.95 / cfg.min_conf, v / 1000);
+const toSlider = c => Math.round(1000 * Math.log(c / cfg.min_conf) / Math.log(0.95 / cfg.min_conf));
+
+function draw() {
+  const threshold = toConf(+$("conf").value);
+  $("confValue").textContent = threshold.toFixed(3);
+  if (!result) return;
+  const canvas = $("view"), ctx = canvas.getContext("2d");
+  canvas.width = result.width; canvas.height = result.height; canvas.style.display = "block";
+  ctx.drawImage(picture, 0, 0, result.width, result.height);
+  const line = Math.max(2, result.width / 700), font = Math.max(14, result.width / 80);
+  ctx.lineWidth = line; ctx.font = font + "px sans-serif";
+  const count = {};
+  for (const [cls, conf, x1, y1, x2, y2] of result.boxes) {
+    if (conf < threshold) continue;
+    const name = result.classes[cls];
+    count[name] = (count[name] || 0) + 1;
+    ctx.strokeStyle = ctx.fillStyle = COLORS[name];
+    ctx.strokeRect(x1 - line, y1 - line, x2 - x1 + 2 * line, y2 - y1 + 2 * line);
+    ctx.fillText(NAMES[name] + " " + conf.toFixed(2), x1, y1 > font * 1.3 ? y1 - line * 2 : y2 + font);
+  }
+  $("summary").textContent = `수영자 ${count.swimmer || 0}명, 보트 ${count.boat || 0}척 발견`;
+  const others = ["jetski", "life_saving_appliances", "buoy"].filter(n => count[n]).map(n => `${NAMES[n]} ${count[n]}`);
+  $("detail").textContent = (others.length ? "그 밖에: " + others.join(", ") + " · " : "") + `분석 시간 ${result.ms}ms`;
+}
+
+async function analyze(blob) {
+  const mine = ++request;
+  result = null; $("view").style.display = "none"; $("detail").textContent = "";
+  if (blob.size > cfg.max_upload_mb * 1048576) { $("summary").textContent = `파일은 ${cfg.max_upload_mb}MB까지 올릴 수 있습니다.`; return; }
+  $("summary").textContent = "분석 중…";
+  try {
+    const response = await fetch("/api/detect", {method: "POST", body: blob, headers: {"Content-Type": "application/octet-stream"}});
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.detail);
+    const image = await createImageBitmap(blob);
+    if (mine !== request) return;   // 그사이 다른 사진을 고른 경우
+    picture = image; result = body; draw();
+  } catch (e) {
+    if (mine === request) $("summary").textContent = "분석하지 못했습니다: " + e.message;
+  }
+}
+
+async function example(n) { analyze(await (await fetch(`/api/examples/${n}`)).blob()); }
+
+(async () => {
+  cfg = await (await fetch("/api/config")).json();
+  $("model").textContent = "연결된 모델: " + cfg.model_name;
+  const query = new URLSearchParams(location.search);
+  $("conf").value = toSlider(+query.get("conf") || cfg.default_conf);
+  for (let i = 0; i < cfg.examples; i++) {
+    const b = document.createElement("button");
+    b.textContent = i + 1; b.onclick = () => example(i);
+    $("examples").append(b, " ");
+  }
+  $("conf").oninput = draw;          // 다시 추론하지 않고 받은 예측을 걸러서 그린다
+  $("file").onchange = e => e.target.files[0] && analyze(e.target.files[0]);
+  draw();
+  if (query.has("example")) example(+query.get("example") - 1);
+})();
+</script>
+</body>
+</html>
