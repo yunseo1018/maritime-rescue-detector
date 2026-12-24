@@ -25,3 +25,10 @@ __pycache__/
 *.cache
 .ipynb_checkpoints/
 .env
+
+# 포트폴리오 재료 (올리지 않는다)
+portfolio_assets/
+
+# 로컬에만 두는 작업 문서
+CLAUDE.md
+docs/설명노트.md

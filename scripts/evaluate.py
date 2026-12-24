@@ -265,7 +265,9 @@ def main():
     if fixed:  # 라벨 수정 전(원본 라벨) 점수도 함께 낸다
         _, gts0, sizes0 = read_split(args.split, data, ROOT / "data" / "SeaDronesSee" / "data")
         result = dict(fixed_labels=result, original_labels=compute(gts0, preds, sizes0, fixed, videos, altitudes))
-    result["config"] = dict(weights=str(args.weights), imgsz=args.imgsz, tiled=args.tiled, split=args.split)
+    weights = Path(args.weights).resolve()
+    shown = weights.relative_to(ROOT).as_posix() if weights.is_relative_to(ROOT) else weights.name
+    result["config"] = dict(weights=shown, imgsz=args.imgsz, tiled=args.tiled, split=args.split)
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
