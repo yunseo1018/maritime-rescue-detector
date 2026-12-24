@@ -1,18 +1,120 @@
 # seadrone
 
-드론 영상에서 바다 위 조난자(수영자·구명장비·보트 등)를 찾는 객체 탐지 모델.
+드론 사진에서 바다 위의 수영자·보트 등을 찾아 주는 객체 탐지 모델과 시연 웹페이지입니다. 최종 판단은 사람이 합니다.
 
-현재 단계: dev 실험 2개 완료, 최종 모델 확정과 test 평가 전. 결과는 [실험 비교](docs/reports/2026-12-25_experiments.md).
+## 데모 화면
 
-## 데이터
+![시연 웹페이지](docs/screenshots/1_example.jpg)
 
-- **SeaDronesSee Object Detection v2** (University of Tübingen)
-- 공식: <https://seadronessee.cs.uni-tuebingen.de/> · <https://github.com/Ben93kie/SeaDronesSee>
+사진을 올리면 박스와 "수영자 N명, 보트 N척 발견"을 보여줍니다. 확신 기준 슬라이더는 다시 추론하지 않고 바로 반응합니다. 사진은 서버에 저장하지 않습니다. 다른 화면: [놓친 것이 있는 예시](docs/screenshots/2_example_with_errors.jpg) · [업로드](docs/screenshots/3_upload.jpg)
+
+## 결과
+
+최종 모델: YOLO26s, 입력 1280. 기준 모델: 같은 모델, 입력 640.
+
+**재현율**은 실제 수영자 중 찾은 비율, **정밀도**는 "수영자"라고 표시한 것 중 진짜인 비율입니다. 네모가 절반 이상 겹쳐야(IoU 0.5) 맞힌 것으로 셉니다.
+
+### test (최종 평가, 1회만 채점) · 2,446장, 수영자 10,740명
+
+| test | 기준 640 | 최종 1280 |
+|---|---|---|
+| **수영자 재현율 / 정밀도 (P50 기준값)** | 0.662 / 0.355 | **0.783 / 0.344** |
+| 수영자 재현율 / 정밀도 (P70 기준값) | 0.639 / 0.536 | 0.760 / 0.550 |
+| 수영자 AP50 | 0.498 | 0.630 |
+| mAP50 (구명장비 제외 4클래스) | 0.584 | 0.690 |
+| 수영자 오탐 / 이미지 (P50) | 5.28 | 6.55 |
+
+- P50·P70 기준값은 **dev에서** 정밀도 50%·70%가 되도록 정해 test에 그대로 썼습니다. **test에서는 그 정밀도가 지켜지지 않았습니다** (50% 목표 → 34%, 70% 목표 → 55%). 대표 숫자 0.783은 "표시 3개 중 약 2개가 틀리는" 조건의 값입니다.
+- 라벨 수정(돛단배 34개를 swimmer → boat) 전의 원본 라벨로는 기준 0.659, 최종 0.780입니다.
+
+### dev (개발용, 모델 선택에 사용) · 1,756장, 수영자 4,897명
+
+| dev | 기준 640 | 최종 1280 |
+|---|---|---|
+| 수영자 재현율 (정밀도 50%) | 0.813 | 0.883 |
+| 수영자 재현율 (정밀도 70%) | 0.790 | 0.868 |
+| 수영자 AP50 | 0.732 | 0.812 |
+| mAP50 (4클래스) | 0.587 | 0.646 |
+
+dev는 최고 에폭·확신 기준·모델을 고르는 데 썼기 때문에 낙관적인 숫자입니다.
+
+### 클래스별 AP50
+
+| 클래스 | dev 기준 → 최종 | test 기준 → 최종 |
+|---|---|---|
+| swimmer | 0.732 → 0.812 | 0.498 → 0.630 |
+| boat | 0.926 → 0.925 | 0.757 → 0.838 |
+| buoy | 0.663 → 0.749 | 0.470 → 0.599 |
+| jetski | **0.028 → 0.097** | 0.612 → 0.694 |
+| 구명장비 | **0.000 → 0.000** | **0.000 → 0.000** |
+
+**제트스키와 구명장비는 약합니다.** 구명장비는 전혀 못 찾습니다(정답이 dev 69개, test 4개로 적기도 합니다). 제트스키는 dev와 test의 점수가 크게 달라 믿기 어렵습니다(원인은 확인하지 않았습니다).
+
+자세한 내용: [test 최종 평가](docs/reports/2026-12-25_final.md) · [실험 비교](docs/reports/2026-12-25_experiments.md)
+
+## 데이터 누수를 찾아 셋을 다시 나눈 이야기
+
+- 이 데이터는 드론 **영상에서 뽑은 프레임**입니다. 공식 val이 들어 있는 영상 32개 중 31개에서, val은 train에 있는 영상의 뒷부분이었습니다. 거의 같은 장면으로 공부하고 시험을 보게 됩니다.
+- 공식 test의 정답은 공개돼 있지 않습니다.
+- 그래서 공식 train과 val을 합친 뒤 **영상 단위, 촬영 요일 묶음**으로 다시 나눴습니다: train 6,275 / dev 1,756 / test 2,446장. test는 NorthSea 금요일 촬영분 전체입니다.
+- 배정은 학습 전에 데이터 분포만 보고 정했고, 점수를 본 뒤에는 바꾸지 않았습니다. 누수 검사는 `scripts/check_splits.py`입니다.
+- 요일은 파일 이름으로 추정했고, 요일 표시가 없는 영상은 촬영한 날을 검사할 수 없습니다.
+
+## 개선 실험 (dev)
+
+실험은 두 개만 하기로 하고, 고르는 규칙(재현율이 0.01 이상 높은 쪽, 차이가 작으면 빠른 쪽)을 결과를 보기 전에 적었습니다.
+
+| dev | 기준 640 | 1280 | 1280 + 조각내기 |
+|---|---|---|---|
+| 수영자 재현율 (정밀도 50%) | 0.813 | **0.883** | 0.888 |
+| 32px 미만 수영자 재현율 | 0.528 | 0.749 | 0.801 |
+| 1장 추론 시간 | 8.6ms | 15.1ms | 171.1ms |
+
+조각내기의 이득 0.005는 규칙의 0.01보다 작아 **1280**을 골랐습니다. 배치 크기도 16에서 8로 바뀌었으므로 차이를 입력 크기만의 효과로 단정하지 않습니다.
+
+## 한계
+
+- test는 **하루 촬영분**이고 고도 17~61m로 한정됩니다. 다른 바다·날씨·카메라에서의 성능은 알 수 없습니다.
+- **오탐이 많습니다.** test의 P50 기준값에서 이미지당 6.55개입니다.
+- test에서 수영자의 약 22%를 놓칩니다(P50). "0명"은 아무도 없다는 뜻이 아닙니다.
+- test 정답 박스 중 일부는 사람에서 벗어나 있습니다. 채점 뒤 표본에서 보았고, 규칙대로 고치지 않았습니다.
+- 학습은 시드 1개입니다. 점수의 흔들림을 재지 않았습니다.
+- 분할이 달라 공식 리더보드 점수와 비교할 수 없습니다.
+
+## 실행 방법 (Windows PowerShell)
+
+웹페이지 실행 (설치와 학습이 끝난 상태에서 한 줄):
+
+```powershell
+.\.venv\Scripts\python.exe app\server.py
+```
+
+<http://127.0.0.1:8000> 을 엽니다. 8000번이 이미 쓰이고 있으면 먼저 `$env:SEADRONE_PORT='8123'`을 실행합니다. GPU가 없으면 CPU로 돕니다.
+
+**가중치와 데이터는 레포에 없습니다.** 처음부터 재현하려면 (RTX 5070 Ti Laptop 12GB에서 학습 두 번에 약 2시간 40분):
+
+```powershell
+py -3.12 -m venv .venv
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+.\.venv\Scripts\python.exe scripts\check_env.py           # GPU 확인
+.\.venv\Scripts\python.exe scripts\download_data.py       # 약 7.4GB
+.\.venv\Scripts\python.exe scripts\verify_data.py
+.\.venv\Scripts\python.exe scripts\check_splits.py        # 누수 검사 (PASS 여야 한다)
+.\.venv\Scripts\python.exe scripts\apply_corrections.py   # 라벨 수정본 → data/derived/full/
+.\.venv\Scripts\python.exe scripts\train_baseline.py      # 기준 학습
+.\.venv\Scripts\python.exe scripts\run_night.py           # 1280 학습 → dev 평가 → 비교표
+# test 채점 (결과 파일이 이미 있으면 거부하므로 새 파일 이름을 쓴다)
+.\.venv\Scripts\python.exe scripts\evaluate.py --weights runs\exp1_1280\weights\best.pt --imgsz 1280 --split test --final-test --thresholds-from docs\reports\2026-12-24_dev_1280.json --out runs\final\test_1280.json --save-preds runs\final\preds_test_1280.npz
+.\.venv\Scripts\python.exe app\prepare_examples.py        # 시연 예시 (위의 예측 파일이 필요)
+.\.venv\Scripts\python.exe -m unittest discover -s tests  # 단위 테스트
+```
+
+## 데이터 출처와 라이선스
+
+- **SeaDronesSee Object Detection v2** (University of Tübingen): <https://seadronessee.cs.uni-tuebingen.de/> · <https://github.com/Ben93kie/SeaDronesSee>
 - 받은 곳: Hugging Face 재배포본 [`dronefreak/SeaDronesSee`](https://huggingface.co/datasets/dronefreak/SeaDronesSee), 커밋 `234db521d5be5f2509f55bf67a1200885f4cb103`
-- 라이선스: 데이터셋 **CC0 1.0** (공식 GitHub README 기준. 공식 저장소의 코드는 MIT)
-- 데이터는 이 레포에 포함하지 않는다.
-
-## 인용
+- 데이터셋 라이선스: **CC0 1.0** (공식 GitHub README 기준). 원본 데이터는 레포에 없고, `docs/screenshots/`의 화면에만 사진이 보입니다.
+- 코드 라이선스: **AGPL-3.0** ([LICENSE](LICENSE)). 학습과 추론에 쓰는 ultralytics(YOLO26)가 AGPL-3.0이라 같은 조건으로 공개합니다.
 
 L. A. Varga, B. Kiefer, M. Messmer, A. Zell, "SeaDronesSee: A Maritime Benchmark for Detecting Humans in Open Water," WACV 2022, pp. 2260-2270.
 
@@ -26,33 +128,6 @@ L. A. Varga, B. Kiefer, M. Messmer, A. Zell, "SeaDronesSee: A Maritime Benchmark
 }
 ```
 
-## 실행 (Windows PowerShell)
-
-```powershell
-py -3.12 -m venv .venv
-uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-.\.venv\Scripts\python.exe scripts\check_env.py       # GPU 확인
-.\.venv\Scripts\python.exe scripts\download_data.py   # 약 7.4GB
-.\.venv\Scripts\python.exe scripts\verify_data.py     # 검증
-.\.venv\Scripts\python.exe scripts\analyze_data.py    # 분석 → docs/reports/2026-12-24_data_analysis.md, data_check/
-.\.venv\Scripts\python.exe scripts\make_splits.py        # 확정 분할 → splits/
-.\.venv\Scripts\python.exe scripts\check_splits.py       # 누수 검사 (PASS 여야 한다)
-.\.venv\Scripts\python.exe scripts\audit_labels.py       # swimmer 라벨 의심 후보
-.\.venv\Scripts\python.exe scripts\audit_black.py        # 검은 영역 점검
-.\.venv\Scripts\python.exe scripts\make_corrections.py    # 라벨 수정 목록 → label_fixes/
-.\.venv\Scripts\python.exe scripts\apply_corrections.py   # 수정본 → data/derived/full/
-.\.venv\Scripts\python.exe -m unittest discover -s tests   # 평가 코드 테스트
-.\.venv\Scripts\python.exe scripts\train_baseline.py      # 기준 학습 (weights/yolo26s.pt 가 없으면 ultralytics 공식 배포본을 받는다)
-.\.venv\Scripts\python.exe scripts\evaluate.py --weights runs\baseline_yolo26s\weights\best.pt
-.\.venv\Scripts\python.exe scripts\run_night.py           # 1280 학습 → dev 평가(조각내기 포함) → 시간 측정 → 비교표
-.\.venv\Scripts\python.exe app\prepare_examples.py        # 시연 예시 사진
-.\.venv\Scripts\python.exe app\server.py                  # 시연 웹페이지 http://127.0.0.1:8000
-```
-
-## 분할
-
-영상 단위 "요일 묶음" 분할: train 6,275 / dev 1,756 / test 2,446. 설정 파일은 `seadrone.yaml`. test는 최종 평가에만 쓴다.
-
 ## 문서
 
-- [설명노트](docs/설명노트.md) · [설계 결정](docs/DECISIONS.md) · [보고서](docs/reports/)
+[설명노트](docs/설명노트.md) · [설계 결정](docs/DECISIONS.md) · [문제 기록](docs/문제기록.md) · [보고서](docs/reports/)
