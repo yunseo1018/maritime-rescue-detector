@@ -39,6 +39,11 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 .\.venv\Scripts\python.exe scripts\check_splits.py       # 누수 검사 (PASS 여야 한다)
 .\.venv\Scripts\python.exe scripts\audit_labels.py       # swimmer 라벨 의심 후보
 .\.venv\Scripts\python.exe scripts\audit_black.py        # 검은 영역 점검
+.\.venv\Scripts\python.exe scripts\make_corrections.py    # 라벨 수정 목록 → label_fixes/
+.\.venv\Scripts\python.exe scripts\apply_corrections.py   # 수정본 → data/derived/full/
+.\.venv\Scripts\python.exe -m unittest discover -s tests   # 평가 코드 테스트
+.\.venv\Scripts\python.exe scripts\train_baseline.py      # 기준 학습 (weights/yolo26s.pt 가 없으면 ultralytics 공식 배포본을 받는다)
+.\.venv\Scripts\python.exe scripts\evaluate.py --weights runs\baseline_yolo26s\weights\best.pt
 ```
 
 ## 분할
