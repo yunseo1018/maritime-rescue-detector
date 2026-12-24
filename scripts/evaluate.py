@@ -11,6 +11,7 @@
 """
 import argparse
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -53,7 +54,7 @@ def match(gts, preds, cls, iou_thr=0.5):
         for row, j in enumerate(p_idx):
             cand = np.where(used, -1.0, ious[row]) if len(g_idx) else np.array([])
             best = int(cand.argmax()) if cand.size else -1
-            hit = best >= 0 and cand[best] >= iou_thr
+            hit = bool(best >= 0 and cand[best] >= iou_thr)
             if hit:
                 used[best] = True
             records.append((float(p[j, 1]), hit, img, int(j), int(g_idx[best]) if hit else -1))
@@ -141,7 +142,7 @@ def read_split(split, data_root, label_root):
     """목록의 이미지 경로, 정답(픽셀 좌표, 입력 이미지 기준), 원본 크기 √면적."""
     from PIL import Image
 
-    images = [data_root / x.removeprefix("./")
+    images = [Path(os.path.normpath(data_root / "lists" / x))  # 목록은 lists/ 기준 상대 경로
               for x in (data_root / "lists" / f"{split}.txt").read_text(encoding="utf-8").split()]
     orig_root = ROOT / "data" / "SeaDronesSee" / "data"
     gts, sizes = [], []
@@ -151,8 +152,8 @@ def read_split(split, data_root, label_root):
             w, h = im.size
         with Image.open(orig_root / "images" / sub) as im:
             ow, oh = im.size
-        rows = [list(map(float, x.split())) for x in
-                (label_root / "labels" / sub).with_suffix(".txt").read_text().splitlines()]
+        lines = (label_root / "labels" / sub).with_suffix(".txt").read_text().splitlines()
+        rows = [list(map(float, x.split())) for x in dict.fromkeys(lines)]  # 똑같은 줄은 한 번만 (학습기와 같게)
         a = np.array(rows).reshape(-1, 5)
         cx, cy, bw, bh = a[:, 1] * w, a[:, 2] * h, a[:, 3] * w, a[:, 4] * h
         gts.append(np.stack([a[:, 0], cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2], axis=1))
@@ -177,7 +178,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", required=True)
     ap.add_argument("--split", default="dev", choices=["train", "dev", "test"])
-    ap.add_argument("--data", default=str(ROOT / "data" / "derived" / "s1280"))
+    ap.add_argument("--data", default=str(ROOT / "data" / "derived" / "full"))
     ap.add_argument("--out")
     ap.add_argument("--final-test", action="store_true")
     ap.add_argument("--thresholds-from")

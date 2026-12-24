@@ -2,6 +2,7 @@
 
 실행: .\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v
 """
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -57,6 +58,9 @@ class TestEvaluate(unittest.TestCase):
         self.assertAlmostEqual(p70["threshold"], 0.6)
         self.assertAlmostEqual(p70["recall"], 0.75)
         self.assertAlmostEqual(p70["fp_per_image"], 0.5)
+
+    def test_result_is_json(self):
+        json.dumps(ev.compute(*example()))
 
     def test_ap50(self):
         # 재현율 0~0.25 (26점)은 정밀도 1, 0.26~0.75 (50점)은 0.75, 나머지 0
