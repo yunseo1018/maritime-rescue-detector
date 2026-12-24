@@ -1,7 +1,8 @@
-"""dev 에서 놓친 swimmer 와 잘못 잡은 swimmer 를 유형별로 세고, 20개씩 확대해 저장한다.
+"""dev 또는 test 에서 놓친 swimmer 와 잘못 잡은 swimmer 를 유형별로 세고, 20개씩 확대해 저장한다.
 
 확신 기준은 dev_metrics.json 의 p50 값을 쓴다. 표본은 시드를 고정한 무작위 추출이다.
-결과: data_check/baseline_errors/{miss,fp}_sheet.jpg, errors.csv, 표는 표준 출력.
+결과: --out 폴더(기본 data_check/baseline_errors)의 {miss,fp}_sheet.jpg, errors.csv, 표는 표준 출력.
+test 는 채점 때 저장한 예측(--preds)만 쓴다. 다시 추론하지 않는다.
 """
 import argparse
 import collections
@@ -16,8 +17,6 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evaluate as ev
-
-OUT = ev.ROOT / "data_check" / "baseline_errors"
 
 
 def fp_type(box, img_gt, matched_gt):
@@ -77,13 +76,24 @@ def crop_tile(path, box, color, lines, other=()):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--weights", required=True)
+    ap.add_argument("--weights")
+    ap.add_argument("--preds", help="evaluate.py --save-preds 로 저장한 npz")
+    ap.add_argument("--split", default="dev", choices=["dev", "test"])
+    ap.add_argument("--out", default=str(ev.ROOT / "data_check" / "baseline_errors"))
     ap.add_argument("--metrics", required=True)
     ap.add_argument("--data", default=str(ev.ROOT / "data" / "derived" / "full"))
     args = ap.parse_args()
-    thr = json.loads(Path(args.metrics).read_text(encoding="utf-8"))["points"]["p50"]["threshold"]
-    images, gts, sizes = ev.read_split("dev", Path(args.data), Path(args.data))
-    preds = ev.predict(args.weights, images)
+    metrics = json.loads(Path(args.metrics).read_text(encoding="utf-8"))
+    thr = metrics.get("fixed_labels", metrics)["points"]["p50"]["threshold"]
+    if args.split == "test" and not args.preds:
+        raise SystemExit("test 는 --preds 가 필요하다")
+    OUT = Path(args.out)
+    images, gts, sizes = ev.read_split(args.split, Path(args.data), Path(args.data))
+    if args.preds:
+        with np.load(args.preds) as saved:
+            preds = [saved[p.name] for p in images]
+    else:
+        preds = ev.predict(args.weights, images)
     records, _ = ev.match(gts, preds, 0)
 
     found = {(r[2], r[4]) for r in records if r[1] and r[0] >= thr}
