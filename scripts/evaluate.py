@@ -26,6 +26,8 @@ MAP_CLASSES = [0, 1, 2, 4]  # 구명장비(3) 제외
 TARGETS = (0.5, 0.7)
 SIZE_EDGES = (32, 96)  # 원본 픽셀 √면적
 SIZE_NAMES = ("32px 미만", "32~96px", "96px 초과")
+ALT_EDGES = (10, 20, 40, 60)  # 분할 때 쓴 고도 구간 (assign_split.py)
+ALT_NAMES = ("10m 미만", "10~20m", "20~40m", "40~60m", "60m 이상", "비어 있음")
 MIN_CONF = 0.001
 
 
@@ -118,7 +120,7 @@ def size_recall(gts, records, thr, sizes):
     return {n: dict(gt=t, found=h, recall=h / t if t else None) for n, t, h in zip(SIZE_NAMES, total, hit)}
 
 
-def compute(gts, preds, sizes, fixed_thresholds=None, videos=None):
+def compute(gts, preds, sizes, fixed_thresholds=None, videos=None, altitudes=None):
     """지표 전체. fixed_thresholds={"p50": x, "p70": y} 면 그 값을 그대로 쓴다 (test 용)."""
     n_img = len(gts)
     matched = {c: match(gts, preds, c) for c in range(len(CLASSES))}
@@ -138,6 +140,10 @@ def compute(gts, preds, sizes, fixed_thresholds=None, videos=None):
         point["size_recall"] = size_recall(gts, records, thr, sizes)
         if videos:
             point["video_recall"] = video_recall(gts, records, thr, videos)
+        if altitudes:
+            bins = [ALT_NAMES[5 if a is None else sum(a >= e for e in ALT_EDGES)] for a in altitudes]
+            by_alt = video_recall(gts, records, thr, bins)
+            point["altitude_recall"] = {n: by_alt[n] for n in ALT_NAMES if n in by_alt}
         out["points"][key] = point
     # 진단용(평가 기준 아님): 겹침 기준을 0.3 으로 낮춰 같은 규칙으로 다시 구한 값
     loose, n_loose = match(gts, preds, 0, 0.3)
@@ -182,13 +188,15 @@ def read_split(split, data_root, label_root):
     return images, gts, sizes
 
 
-def video_names(images):
-    names = {}
+def image_info(images):
+    """이미지별 (영상 이름 목록, 고도 m 목록)."""
+    info = {}
     for f in (ROOT / "data" / "SeaDronesSee" / "data" / "images").rglob("metadata.jsonl"):
         for line in f.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
-            names[r["file_name"]] = r["source"].rsplit(".", 1)[0]
-    return [names[p.name] for p in images]
+            assert r["file_name"] not in info, r["file_name"]  # 이름이 겹치면 영상이 뒤섞인다
+            info[r["file_name"]] = (r["source"].rsplit(".", 1)[0], r["altitude_m"])
+    return [info[p.name][0] for p in images], [info[p.name][1] for p in images]
 
 
 def predict(weights, images, imgsz=640, batch=16, tiled=False):
@@ -232,8 +240,11 @@ def main():
 
     fixed = None
     if args.split == "test":
-        if not (args.final_test and args.thresholds_from):
-            raise SystemExit("test 는 최종 평가 1회에만 쓴다: --final-test 와 --thresholds-from 이 필요하다")
+        if not (args.final_test and args.thresholds_from and args.out):
+            raise SystemExit("test 는 최종 평가 1회에만 쓴다: --final-test, --thresholds-from, --out 이 필요하다")
+        if Path(args.out).exists():
+            raise SystemExit(f"이미 채점한 결과가 있다: {args.out}")
+    if args.thresholds_from:  # dev 에 주면 test 와 같은 경로를 미리 확인할 수 있다
         dev = json.loads(Path(args.thresholds_from).read_text(encoding="utf-8"))
         fixed = {k: v["threshold"] for k, v in dev["points"].items()}
         same = (dev["config"]["imgsz"], dev["config"]["tiled"]) == (args.imgsz, args.tiled)
@@ -246,14 +257,14 @@ def main():
         assert args.split == "dev"
         images, gts, sizes = images[:args.limit], gts[:args.limit], sizes[:args.limit]
     preds = predict(args.weights, images, args.imgsz, 8 if args.imgsz >= 1280 else 16, args.tiled)
-    videos = video_names(images)
+    videos, altitudes = image_info(images)
     if args.save_preds:
         Path(args.save_preds).parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(args.save_preds, **{p.name: pr for p, pr in zip(images, preds)})
-    result = compute(gts, preds, sizes, fixed, videos)
-    if args.split == "test":  # 라벨 수정 전(원본 라벨) 점수도 함께 낸다
+    result = compute(gts, preds, sizes, fixed, videos, altitudes)
+    if fixed:  # 라벨 수정 전(원본 라벨) 점수도 함께 낸다
         _, gts0, sizes0 = read_split(args.split, data, ROOT / "data" / "SeaDronesSee" / "data")
-        result = dict(fixed_labels=result, original_labels=compute(gts0, preds, sizes0, fixed, videos))
+        result = dict(fixed_labels=result, original_labels=compute(gts0, preds, sizes0, fixed, videos, altitudes))
     result["config"] = dict(weights=str(args.weights), imgsz=args.imgsz, tiled=args.tiled, split=args.split)
     text = json.dumps(result, ensure_ascii=False, indent=2)
     if args.out:
