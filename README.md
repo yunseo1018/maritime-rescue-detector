@@ -2,7 +2,7 @@
 
 드론 영상에서 바다 위 조난자(수영자·구명장비·보트 등)를 찾는 객체 탐지 모델.
 
-현재 단계: 환경 세팅과 데이터 구조 분석 (학습 전).
+현재 단계: dev 실험 2개 완료, 최종 모델 확정과 test 평가 전. 결과는 [실험 비교](docs/reports/2026-12-25_experiments.md).
 
 ## 데이터
 
@@ -44,6 +44,9 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 .\.venv\Scripts\python.exe -m unittest discover -s tests   # 평가 코드 테스트
 .\.venv\Scripts\python.exe scripts\train_baseline.py      # 기준 학습 (weights/yolo26s.pt 가 없으면 ultralytics 공식 배포본을 받는다)
 .\.venv\Scripts\python.exe scripts\evaluate.py --weights runs\baseline_yolo26s\weights\best.pt
+.\.venv\Scripts\python.exe scripts\run_night.py           # 1280 학습 → dev 평가(조각내기 포함) → 시간 측정 → 비교표
+.\.venv\Scripts\python.exe app\prepare_examples.py        # 시연 예시 사진
+.\.venv\Scripts\python.exe app\server.py                  # 시연 웹페이지 http://127.0.0.1:8000
 ```
 
 ## 분할

@@ -1,0 +1,23 @@
+{
+  "\uae30\uc900 640": {
+    "median_ms": 8.565699972677976,
+    "mean_ms": 8.983856996055692,
+    "images": 100,
+    "conf": 0.005,
+    "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU"
+  },
+  "1280": {
+    "median_ms": 15.125549980439246,
+    "mean_ms": 15.198292998829857,
+    "images": 100,
+    "conf": 0.005,
+    "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU"
+  },
+  "1280+\uc870\uac01": {
+    "median_ms": 171.06275004334748,
+    "mean_ms": 168.22555199847557,
+    "images": 100,
+    "conf": 0.005,
+    "gpu": "NVIDIA GeForce RTX 5070 Ti Laptop GPU"
+  }
+}
