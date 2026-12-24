@@ -127,6 +127,7 @@ def main():
     ap.add_argument("--resume")
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--fraction", type=float, default=1.0, help="시험 실행용: train 의 일부만")
+    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--project", default=str(ROOT / "runs"))
     ap.add_argument("--stop-after", type=int, help="이어서 학습 시험용: N 에폭 저장 후 중단")
     args = ap.parse_args()
@@ -152,7 +153,7 @@ def main():
         model.train(resume=True, trainer=SwimmerTrainer)
     else:
         model.train(trainer=SwimmerTrainer, data=str(Path(args.data).resolve()), imgsz=args.imgsz, fraction=args.fraction, epochs=args.epochs,
-                    patience=10, batch=args.batch, seed=0, deterministic=True, device=0, workers=8,
+                    patience=10, batch=args.batch, seed=args.seed, deterministic=True, device=0, workers=8,
                     close_mosaic=args.close_mosaic, project=str(Path(args.project).resolve()), name=args.name, exist_ok=False)
 
 
