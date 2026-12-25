@@ -37,6 +37,7 @@ h1 { font-size: 17px; font-weight: 700; }
 .things div + div { border-left: 1px solid var(--line); }
 .things span { display: block; font-size: 13px; color: var(--soft); }
 .things b { font-size: 20px; line-height: 1.25; font-weight: 600; }
+#vessels p { margin-top: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--well); font-size: 13px; font-weight: 600; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 #confValue { font-size: 20px; font-weight: 600; line-height: 1; }
 #reset { font-size: 13px; background: var(--well); border-radius: 99px; padding: 3px 11px; }
@@ -139,6 +140,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
       <section class="card">
         <div id="summary" class="message" role="status">사진을 고르세요</div>
         <div class="things" id="detail"></div>
+        <div id="vessels" role="status"></div>
       </section>
       <section class="card">
         <div class="row"><h2><label for="conf">확신 기준</label></h2><button id="reset" hidden>기본값으로</button><span id="confValue"></span></div>
@@ -302,6 +304,13 @@ function render() {
   const count = {}; for (const d of shown(things)) count[d.name] = (count[d.name] || 0) + 1;
   $("detail").replaceChildren(...OTHERS.map(n => { const box = document.createElement("div"), name = document.createElement("span"), b = document.createElement("b");
     name.textContent = NAMES[n]; b.textContent = ms ? count[n] || 0 : "–"; box.append(name, b); return box; }));
+  // 사람이 탄 것(서프보드 등)을 보트·제트스키로 볼 수 있어서, 그 안도 확인하라고 알린다
+  const vessels = ms ? (count.boat || 0) + (count.jetski || 0) : 0;
+  const notice = vessels ? `보트·제트스키 ${vessels}개에도 사람이 있는지 확인하세요` : "";
+  if ($("vessels").textContent !== notice) {   // 내용이 바뀔 때만 다시 넣는다 (같은 말을 반복해 읽지 않게)
+    const p = document.createElement("p"); p.textContent = notice;
+    $("vessels").replaceChildren(...(notice ? [p] : []));
+  }
   if (selected && selected.conf < t) selected = null;
   const yes = found.filter(d => d.verdict === "yes").length, no = found.filter(d => d.verdict === "no").length;
   ring(yes, no, found.length);
